@@ -14,7 +14,9 @@ from .sources import ART_KINDS, SOURCE_NAMES  # noqa: F401 (re-exported)
 
 log = logging.getLogger(__name__)
 
-SOURCES = ("aic", "cleveland", "met", "nga", "rijks", "smk", "commons", "loc")
+SOURCES = (
+    "aic", "cleveland", "met", "nga", "rijks", "smk", "commons", "loc", "reframed",
+)  # fmt: skip
 PHOTO_SOURCES = ("commons", "loc")
 
 # How often the TV moves to the next picture: art_set_slideshow's presets.

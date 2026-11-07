@@ -32,6 +32,9 @@ HOST_INTERVALS = {
     # loc.gov limits its JSON API to about 20 requests per 10 seconds.
     "www.loc.gov": 1.0,
     "tile.loc.gov": 0.3,
+    # A one-person site: one page a second.
+    "www.reframed.gallery": 1.0,
+    "cdn.reframed.gallery": 0.5,
 }
 DEFAULT_INTERVAL = 0.1
 
@@ -105,6 +108,11 @@ class Http:
         resp = self.request("POST", url, json=body, **kw)
         resp.raise_for_status()
         return resp.json()
+
+    def get_text(self, url: str, **kw) -> str:
+        resp = self.request("GET", url, **kw)
+        resp.raise_for_status()
+        return resp.text
 
     def get_bytes(self, url: str, **kw) -> bytes:
         resp = self.request("GET", url, **kw)

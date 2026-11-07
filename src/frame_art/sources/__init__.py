@@ -39,6 +39,7 @@ SOURCE_NAMES = {
     "smk": "SMK (National Gallery of Denmark)",
     "commons": "Wikimedia Commons (Featured and Quality photos)",
     "loc": "Library of Congress (Carol M. Highsmith archive)",
+    "reframed": "Reframed Gallery (extended to 16:9)",
 }
 
 SOURCE_INFO: dict[str, SourceInfo] = {
@@ -67,7 +68,7 @@ def all_sources(
     cache_dir: Path, kinds: tuple[str, ...] = ("painting",)
 ) -> list[Source]:
     """One adapter instance per (source, kind)."""
-    from . import aic, cleveland, commons, loc, met, nga, rijks, smk
+    from . import aic, cleveland, commons, loc, met, nga, reframed, rijks, smk
 
     out: list[Source] = []
     if "photograph" in kinds:
@@ -83,4 +84,6 @@ def all_sources(
             rijks.Rijks(cache_dir, kind),
             smk.Smk(kind),
         ]
+    if set(kinds) & {"painting", "photograph"}:
+        out.append(reframed.Reframed(cache_dir))
     return out

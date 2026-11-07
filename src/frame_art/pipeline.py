@@ -164,6 +164,8 @@ def thumb_url(w: Work) -> str | None:
         return re.sub(r"_(print|full)\.(jpg|tif)$", "_web.jpg", w.image_url)
     if w.source == "commons":
         return commons_thumb(w.image_url, 500)
+    if w.source == "reframed":
+        return reframed_resized(w.image_url, 400)
     if w.source == "loc":
         # The TIFF master's 1024px service JPEG.
         return re.sub(
@@ -184,6 +186,8 @@ def preview_url(w: Work) -> str | None:
         return commons_thumb(w.image_url, 1920)
     if w.source == "cleveland" and w.image_url:
         return re.sub(r"_full\.(jpg|tif)$", "_print.jpg", w.image_url)
+    if w.source == "reframed" and w.image_url:
+        return reframed_resized(w.image_url, 1920)
     # The Met's web-large and LoC's service JPEG are the largest short of the
     # originals (often tens of megabytes, or TIFF).
     return thumb_url(w)
@@ -202,6 +206,11 @@ def commons_thumb(url: str, width: int) -> str:
     return (
         f"https://upload.wikimedia.org/wikipedia/commons/thumb/{path}/{width}px-{name}"
     )
+
+
+def reframed_resized(url: str, width: int) -> str:
+    """Reframed's CDN resizes an original on request."""
+    return url.replace("/originals/", f"/cdn-cgi/image/width={width}/originals/", 1)
 
 
 class Rejected(Exception):
