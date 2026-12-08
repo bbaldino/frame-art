@@ -500,3 +500,16 @@ def test_merged_suggestions_count_what_choosing_them_shows(lib):
 )  # fmt: skip
 def test_singular(plural, singular):
     assert web.singular(plural) == singular
+
+
+def test_skip_moves_a_work_out_of_not_in_library(lib):
+    c, svc, *_ = lib
+    page = c.get("/library?scope=all&view=out").text
+    form = re.search(r'<form[^>]*action="/library/remove[^"]*"[^>]*>(?:(?!</form>).)*'
+                     r'value="nga:2"(?:(?!</form>).)*data-key="n"', page, re.S)  # fmt: skip
+    assert form, "Not in Library cards offer Skip (N)"
+    assert 'data-key="n"' not in c.get("/library").text  # only for works not in
+    c.post("/library/remove", data={"key": "nga:2"})
+    assert svc.catalogue().library()["nga:2"][0] == "removed"
+    assert card("nga:2") not in c.get("/library?scope=all&view=out").text
+    assert card("nga:2") in c.get("/library?scope=all&view=removed").text

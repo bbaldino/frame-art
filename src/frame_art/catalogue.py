@@ -463,6 +463,16 @@ class Catalogue:
                 (time.time(), status, json.dumps(summary), log, run_id),
             )
 
+    def end_interrupted_runs(self) -> int:
+        """Runs still "running" when the service starts were cut off by a restart."""
+        with self.db:
+            cur = self.db.execute(
+                "update runs set finished_at = ?, status = 'error', summary = ? "
+                "where status = 'running'",
+                (time.time(), json.dumps({"note": "interrupted by a restart"})),
+            )
+        return cur.rowcount
+
     def runs(self, limit: int = 30) -> list[dict]:
         cols = ("id", "kind", "started_at", "finished_at", "status", "summary", "log")
         rows = self.db.execute(

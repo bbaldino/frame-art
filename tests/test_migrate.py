@@ -178,3 +178,22 @@ def test_start_migrates_before_any_job_can_run(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError):
         svc.start()
     assert started == []  # no worker or scheduler ran against an un-migrated Library
+
+
+def test_start_marks_runs_cut_off_by_a_restart(tmp_path, monkeypatch):
+    import threading
+
+    from frame_art.service import Service
+
+    svc = Service(tmp_path / "data", tmp_path / "out", "/config/x", None, 1883, "test")
+    cat = svc.catalogue()
+    done = cat.start_run("nightly")
+    cat.finish_run(done, "ok", {"added": []}, "")
+    orphan = cat.start_run("crawl")
+    monkeypatch.setattr(threading.Thread, "start", lambda self: None)
+    svc.start()
+    runs = {r["id"]: r for r in cat.runs()}
+    assert runs[done]["status"] == "ok"
+    assert runs[orphan]["status"] == "error"
+    assert runs[orphan]["summary"] == {"note": "interrupted by a restart"}
+    assert runs[orphan]["finished_at"] is not None

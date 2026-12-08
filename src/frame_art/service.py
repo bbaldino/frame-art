@@ -193,6 +193,8 @@ class Service:
                 "moved the collection, bans, portraits and versions into the Library"
             )
         variants.seed_types(cat)
+        if n := cat.end_interrupted_runs():
+            log.info("marked %d run(s) cut off by a restart", n)
         # Only now may jobs run: they must never see an un-migrated Library.
         threading.Thread(target=self._worker, name="jobs", daemon=True).start()
         threading.Thread(target=self._scheduler, name="schedule", daemon=True).start()

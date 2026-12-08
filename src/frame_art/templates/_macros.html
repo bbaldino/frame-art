@@ -36,6 +36,7 @@
   <form method="post" action="/library/put-back{{ go }}"><input type="hidden" name="key" value="{{ it.key }}"><button data-key="a" title="Back in the Library; its versions stay out">Put back</button></form>
   {% else %}
   <form method="post" action="/library/add{{ go }}"><input type="hidden" name="key" value="{{ it.key }}"><button class="primary" data-key="a" title="Put it in the Library, so the TV can show it">Add</button></form>
+  <form method="post" action="/library/remove{{ go }}"><input type="hidden" name="key" value="{{ it.key }}"><button data-key="n" title="Not for the TV: moves it to Removed, out of Not in Library">Skip</button></form>
   {% endif %}
 </div>
 {% endmacro %}

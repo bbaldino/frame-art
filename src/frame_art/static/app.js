@@ -162,7 +162,8 @@ if (tagInput) {
 // A closer look: click a card's picture to see it large; arrows step through
 // the cards, loading the next or previous page into the grid when they run
 // out. Esc or a click on the picture closes it. The card's buttons come along
-// (keys S star, P pin, R remove, A add or put back), acting on the card behind.
+// (keys S star, P pin, R remove, A add or put back, N skip), acting on the card
+// behind. Adding or skipping moves on to the next work, for a quick review.
 const viewer = document.getElementById("viewer");
 if (viewer) {
   const big = viewer.querySelector("img");
@@ -221,7 +222,9 @@ if (viewer) {
     await submitAction(original.form, original);
     busy = false;
     actions.classList.remove("updating");
-    if (cards[index] === id) showActions();
+    if (cards[index] !== id) return;
+    showActions();
+    if (["a", "n"].includes(original.dataset.key)) stepTo(1);
   };
 
   // Add a page's cards to the grid; returns how many were new.
