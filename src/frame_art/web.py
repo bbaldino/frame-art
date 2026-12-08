@@ -20,6 +20,7 @@ import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from urllib.parse import quote, urlencode
@@ -127,13 +128,47 @@ def norm_tag(tag: str) -> str:
     return tag
 
 
+def _singular_word(m: re.Match) -> str:
+    w = m.group()
+    if len(w) > 4 and w.endswith("ies"):
+        return w[:-3] + "y"
+    if w.endswith(("ches", "shes", "sses", "xes", "zes")):
+        return w[:-2]
+    if len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "us", "is")):
+        return w[:-1]
+    return w
+
+
+@lru_cache(maxsize=131072)  # every work's search text and tag
+def singular(text: str) -> str:
+    """Each word of ``text`` without a simple English plural: birds -> bird,
+    berries -> berry, churches -> church."""
+    return re.sub(r"\w+", _singular_word, text)
+
+
+def tag_key(tag: str) -> str:
+    """What a tag is searched as: a subject in the singular, so "bird" and
+    "birds" are one; other groups as they are."""
+    if tag.startswith("subject:"):
+        return "subject:" + singular(tag.removeprefix("subject:"))
+    return tag
+
+
 def has_tag(item: library.Item, tag: str) -> bool:
     """``tag`` is group-qualified; a bare word (typed without JavaScript) matches
-    that value in any group but AI variant, so it never means a version."""
+    that value in any group but AI variant, so it never means a version.
+    Subjects match in the singular or the plural."""
     if ":" in tag:
-        return tag in item.tags
+        if tag in item.tags:
+            return True
+        key = tag_key(tag)
+        return tag.startswith("subject:") and any(tag_key(t) == key for t in item.tags)
+    word = singular(tag)
     return any(
-        t.partition(":")[2] == tag for t in item.tags if not t.startswith("ai-variant:")
+        t.partition(":")[2] == tag
+        or (t.startswith("subject:") and singular(t.partition(":")[2]) == word)
+        for t in item.tags
+        if not t.startswith("ai-variant:")
     )
 
 
@@ -167,6 +202,11 @@ def describe(it: library.Item) -> tuple[str, str]:
         return "Studio portrait", "Studio"
     vtype = next((t for t in it.tags if t.startswith("ai-variant:")), "")
     return "AI version", library.display_tag(vtype)
+
+
+def text_matches(text: str, haystack: str) -> bool:
+    """The search box's test: ``text`` in ``haystack``, plurals aside."""
+    return text in haystack or singular(text) in singular(haystack)
 
 
 def item_text(it: library.Item) -> str:
@@ -532,7 +572,7 @@ def create_app(svc: Service, http: Http | None = None) -> Starlette:
                 continue
             if not all(has_tag(it, t) for t in f["tags"]):
                 continue
-            if f["text"] and f["text"] not in item_text(it):
+            if f["text"] and not text_matches(f["text"], item_text(it)):
                 continue
             # The old full-screen-only setting, as the publisher used to apply it.
             if it.work is not None and f["full_screen"]:
@@ -683,41 +723,54 @@ def create_app(svc: Service, http: Http | None = None) -> Starlette:
         """
         q = request.query_params
         f = lib_filter(q)
-        chosen = f["tags"]
+        chosen = {tag_key(t) for t in f["tags"]}
         text = (q.get("typed") or "").strip().lower()
         versions = shows_versions(f)
+        # Singular and plural subjects are one suggestion, counted once a work.
         counts: Counter = Counter()
+        forms: dict[str, Counter] = {}
         for it, *_ in lib_match(svc.catalogue(), all_items(), f, versions=True):
+            keys = set()
             for t in it.tags:
-                if t in chosen or t.partition(":")[0] not in TAG_GROUPS:
+                key = tag_key(t)
+                if key in chosen or t.partition(":")[0] not in TAG_GROUPS:
                     continue
                 # Choosing an AI variant tag shows versions; nothing else does.
                 if it.kind == "version" and not (
                     versions or t.startswith("ai-variant:")
                 ):
                     continue
-                if (
-                    text
-                    and text not in t.partition(":")[2]
-                    and text not in tag_label(t).lower()
-                ):
-                    continue
-                counts[t] += 1
+                keys.add(key)
+                forms.setdefault(key, Counter())[t] += 1
+            counts.update(keys)
+
+        def label(key: str) -> str:
+            names = {tag_label(t) for t in forms[key]}
+            return " / ".join(sorted(names, key=lambda n: (len(n), n)))
+
+        if text:  # typing either form finds the merged tag
+            counts = Counter(
+                {k: n for k, n in counts.items()
+                 if any(text in t.partition(":")[2] or text in tag_label(t).lower()
+                        for t in forms[k])}
+            )  # fmt: skip
+
         starts = re.compile(rf"\b{re.escape(text)}") if text else None
         ranked = sorted(
             counts,
-            key=lambda t: (bool(starts) and not starts.search(tag_label(t).lower()),
-                           -counts[t], t),
+            key=lambda k: (bool(starts) and not starts.search(label(k).lower()),
+                           -counts[k], k),
         )  # fmt: skip
         return JSONResponse(
             [
                 {
-                    "tag": t,
-                    "label": tag_label(t),
-                    "group": TAG_GROUPS[t.partition(":")[0]],
-                    "count": counts[t],
+                    # The commonest form; choosing it matches every form.
+                    "tag": forms[k].most_common(1)[0][0],
+                    "label": label(k),
+                    "group": TAG_GROUPS[k.partition(":")[0]],
+                    "count": counts[k],
                 }
-                for t in ranked[:LIBRARY_TAGS]
+                for k in ranked[:LIBRARY_TAGS]
             ]  # fmt: skip
         )
 

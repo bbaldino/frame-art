@@ -1,3 +1,4 @@
+import dataclasses
 import datetime
 import io
 import re
@@ -8,6 +9,7 @@ import pytest
 from PIL import Image
 from starlette.testclient import TestClient
 
+from frame_art import web
 from frame_art.catalogue import Catalogue
 from frame_art.model import Work
 from frame_art.service import Service
@@ -444,3 +446,57 @@ def test_tag_suggestions_follow_the_library_view(lib):
     assert "subject:christmas" not in tags and "ai-variant:christmas" in tags
     tags = {s["tag"] for s in c.get("/library/tags.json?scope=all&typed=christ").json()}
     assert "subject:christmas" in tags
+
+
+def test_singular_and_plural_subjects_are_one_tag(lib):
+    c, svc, *_ = lib
+    svc.catalogue().upsert(
+        [
+            work("aic", "b1", "Heron", subjects=["bird"]),
+            work("aic", "b2", "Gulls", subjects=["birds"]),
+            work("aic", "b3", "Flock", subjects=["bird", "birds"]),
+            work("aic", "b4", "Berries", subjects=["berries"]),
+            # An artist named in the plural isn't merged with the singular.
+            dataclasses.replace(
+                work("aic", "b5", "Portrait", subjects=["Birds of prey"]), artist="Bird"
+            ),
+        ]
+    )
+    got = c.get("/library/tags.json?scope=all&typed=bird").json()
+    birds = [s for s in got if s["label"] == "bird / birds"]
+    assert len(birds) == 1 and birds[0]["count"] == 3
+    assert not [s for s in got if s["tag"] in ("subject:bird", "subject:birds")
+                and s is not birds[0]]  # fmt: skip
+    for tag in ("subject:bird", "subject:birds"):
+        assert matching(c, f"scope=all&tag={tag}") == 3
+    assert matching(c, "scope=all&tag=subject:berry") == 1
+    assert matching(c, "scope=all&tag=subject:bird of prey") == 1
+    assert matching(c, "scope=all&tag=artist:birds") == 0
+    # Free text finds the other form too.
+    assert matching(c, "scope=all&q=birds") == matching(c, "scope=all&q=bird")
+    assert matching(c, "scope=all&q=berry") == 1
+
+
+def test_merged_suggestions_count_what_choosing_them_shows(lib):
+    c, svc, *_ = lib
+    svc.catalogue().upsert(
+        [
+            work("aic", "b1", "Heron", subjects=["bird", "snow scenes"]),
+            work("aic", "b2", "Gulls", subjects=["birds", "snow scene"]),
+            work("aic", "b3", "Boxes", subjects=["box", "boxes", "churches"]),
+        ]
+    )
+    for typed in ("bird", "birds", "snow", "box", "church"):
+        for s in c.get(f"/library/tags.json?scope=all&typed={typed}").json():
+            query = f"scope=all&{urlencode({'tag': s['tag']})}"
+            assert (s["label"], s["count"]) == (s["label"], matching(c, query))
+
+
+@pytest.mark.parametrize(
+    "plural, singular",
+    [("birds", "bird"), ("berries", "berry"), ("boxes", "box"),
+     ("churches", "church"), ("snow scenes", "snow scene"), ("glass", "glass"),
+     ("bird", "bird"), ("bus", "bus"), ("crisis", "crisis")],
+)  # fmt: skip
+def test_singular(plural, singular):
+    assert web.singular(plural) == singular
