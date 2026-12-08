@@ -117,14 +117,14 @@ if (tagInput) {
   };
 
   const fetchSuggestions = async () => {
-    const params = new URLSearchParams({ q: tagInput.value.trim() });
-    for (const name of ["source", "kind"]) {
-      const value = form.elements[name]?.value;
-      if (value) params.set(name, value);
+    // The page's whole filter, so each count is what choosing the tag shows.
+    const params = new URLSearchParams();
+    for (const el of form.elements) {
+      if (!el.name || el === tagInput || !el.value) continue;
+      if ((el.type === "checkbox" || el.type === "radio") && !el.checked) continue;
+      params.append(el.name, el.value);
     }
-    form.querySelectorAll('input[type="hidden"][name="tag"]').forEach((el) => {
-      params.append("tag", el.value);
-    });
+    params.set("typed", tagInput.value.trim());
     const mine = ++seq;
     try {
       const resp = await fetch(`${url}?${params}`);

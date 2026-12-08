@@ -210,10 +210,10 @@ def test_tag_suggestions(client):
     b = dataclasses.replace(a, source_id="2", subjects=["winter landscape", "boats"])
     cat.upsert([a, b])
     # The old address answers with the Library's suggestions.
-    tags = [t["tag"] for t in c.get("/tags.json?q=win").json()]
+    tags = [t["tag"] for t in c.get("/tags.json?scope=all&typed=win").json()]
     assert tags[:2] == ["subject:winter", "subject:winter landscape"]
     # Suggestions narrow to works that have the tags already chosen.
-    got = {t["tag"] for t in c.get("/tags.json?q=&tag=subject:snow").json()}
+    got = {t["tag"] for t in c.get("/tags.json?scope=all&tag=subject:snow").json()}
     assert "subject:winter" in got and "subject:boats" not in got
     assert "subject:snow" not in got
 
@@ -727,7 +727,7 @@ def test_catalogue_tags_works_with_a_seasonal_version(client, tmp_path):
     assert "Water Lilies" in page and f"/variant-file/{v.id}" not in page
     page = c.get("/collection?tag=ai-variant:halloween").text
     assert "Haystacks" not in page  # not starred
-    got = c.get("/tags.json?q=hallo").json()
+    got = c.get("/tags.json?scope=all&typed=hallo").json()
     assert {"tag": "ai-variant:halloween", "label": "ai-variant-halloween",
             "group": "AI variant", "count": 1} in got  # fmt: skip
 

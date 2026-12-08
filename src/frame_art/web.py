@@ -503,16 +503,20 @@ def create_app(svc: Service, http: Http | None = None) -> Starlette:
         filtered = any(q.get(k) for k in NARROWING)
         return filtered or (not emptying and q.get("scope") != "all")
 
-    def lib_rows(cat, items: dict[str, library.Item], f: dict) -> list[dict]:
-        """The items ``f`` matches, sorted, each version after its original."""
-        s = svc.settings()
-        lib, starred, rejected = cat.library(), cat.collection(), cat.rejected()
-        live = {x.key for x in library.live(cat, items)}
-        max_crop = imaging.CROP_LEVELS[s.crop]
-        strict = pipeline.Prefs(max_crop, f["full_screen"])
-        versions = f["versions"] or any(t.startswith("ai-variant:") for t in f["tags"])
-        counts = Counter(it.root for it in items.values() if it.kind == "version")
-        rows = []
+    def shows_versions(f: dict) -> bool:
+        return f["versions"] or any(t.startswith("ai-variant:") for t in f["tags"])
+
+    def lib_match(cat, items: dict[str, library.Item], f: dict, versions=None):
+        """(item, state, date, its label) for each item ``f`` matches, unsorted.
+
+        ``versions`` overrides whether versions are matched at all.
+        """
+        lib, starred = cat.library(), cat.collection()
+        strict = pipeline.Prefs(
+            imaging.CROP_LEVELS[svc.settings().crop], f["full_screen"]
+        )
+        if versions is None:
+            versions = shows_versions(f)
         for it in items.values():
             if it.kind == "version" and not versions:
                 continue
@@ -547,6 +551,16 @@ def create_app(svc: Service, http: Http | None = None) -> Starlette:
                 and datetime.datetime.fromtimestamp(at, svc.tz).date() < f["since"]
             ):
                 continue
+            yield it, st, at, label
+
+    def lib_rows(cat, items: dict[str, library.Item], f: dict) -> list[dict]:
+        """The items ``f`` matches, sorted, each version after its original."""
+        s = svc.settings()
+        starred, rejected = cat.collection(), cat.rejected()
+        live = {x.key for x in library.live(cat, items)}
+        counts = Counter(it.root for it in items.values() if it.kind == "version")
+        rows = []
+        for it, st, at, label in lib_match(cat, items, f):
             warning = None
             if it.kind == "museum":
                 why = pipeline.exclusion(it.work, s.prefs())
@@ -662,21 +676,25 @@ def create_app(svc: Service, http: Http | None = None) -> Starlette:
         )
 
     async def library_tags_json(request: Request):
-        """Tag suggestions for the picker, grouped, from the works the filter leaves."""
+        """Tag suggestions for the picker, grouped, from the works the filter leaves.
+
+        The page's whole filter comes along, so each count is what choosing the
+        tag shows; ``typed`` is what is being typed into the tag box.
+        """
         q = request.query_params
-        chosen = [norm_tag(v) for v in q.getlist("tag") if v.strip()]
-        source, kind = q.get("source"), q.get("kind")
-        text = (q.get("q") or "").strip().lower()
+        f = lib_filter(q)
+        chosen = f["tags"]
+        text = (q.get("typed") or "").strip().lower()
+        versions = shows_versions(f)
         counts: Counter = Counter()
-        for it in all_items().values():
-            if source and f"source:{source}" not in it.tags:
-                continue
-            if kind and f"kind:{kind}" not in it.tags:
-                continue
-            if not all(has_tag(it, t) for t in chosen):
-                continue
+        for it, *_ in lib_match(svc.catalogue(), all_items(), f, versions=True):
             for t in it.tags:
                 if t in chosen or t.partition(":")[0] not in TAG_GROUPS:
+                    continue
+                # Choosing an AI variant tag shows versions; nothing else does.
+                if it.kind == "version" and not (
+                    versions or t.startswith("ai-variant:")
+                ):
                     continue
                 if (
                     text

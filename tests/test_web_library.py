@@ -2,6 +2,7 @@ import datetime
 import io
 import re
 from pathlib import Path
+from urllib.parse import urlencode
 
 import pytest
 from PIL import Image
@@ -277,16 +278,16 @@ def test_make_versions_confirms_cost_first(lib):
 
 def test_tags_json_groups(lib):
     c, *_ = lib
-    got = c.get("/library/tags.json?q=christ").json()
+    got = c.get("/library/tags.json?scope=all&typed=christ").json()
     assert {"tag": "subject:christmas", "label": "christmas",
             "group": "Subject and style", "count": 1} in got  # fmt: skip
     assert {"tag": "ai-variant:christmas", "label": "ai-variant-christmas",
             "group": "AI variant", "count": 1} in got  # fmt: skip
-    kinds = c.get("/library/tags.json?q=photo").json()
+    kinds = c.get("/library/tags.json?scope=all&typed=photo").json()
     assert {"tag": "kind:photograph", "label": "photograph",
             "group": "Kind", "count": 1} in kinds  # fmt: skip
     # Tags already in the filter, and tags no match carries, aren't offered.
-    narrowed = c.get("/library/tags.json?tag=kind:painting").json()
+    narrowed = c.get("/library/tags.json?scope=all&tag=kind:painting").json()
     tags = {x["tag"] for x in narrowed}
     assert "kind:painting" not in tags and "kind:photograph" not in tags
     assert "subject:christmas" in tags
@@ -415,3 +416,31 @@ def test_saving_a_try_again_never_puts_a_removed_portrait_back(lib):
     cat.set_library([key], "removed")
     c.post(f"/studio/tries/{painting.try_id}/save")  # a resubmitted form
     assert cat.library()[key][0] == "removed"
+
+
+def matching(c, query: str) -> int:
+    return int(re.search(r"(\d+) matching", c.get("/library?" + query).text).group(1))
+
+
+@pytest.mark.parametrize(
+    "view", ["", "scope=all", "scope=all&view=out", "scope=all&versions=1",
+             "scope=all&kind=painting", "scope=all&q=haystacks"],
+)  # fmt: skip
+def test_tag_suggestion_counts_match_what_choosing_them_shows(lib, view):
+    c, svc, *_ = lib
+    svc.catalogue().set_library(["nga:1"], "in")
+    got = c.get(f"/library/tags.json?{view}&typed=").json()
+    assert got
+    for s in got:
+        query = f"{view}&{urlencode({'tag': s['tag']})}"
+        assert (s["tag"], s["count"]) == (s["tag"], matching(c, query))
+
+
+def test_tag_suggestions_follow_the_library_view(lib):
+    c, svc, *_ = lib
+    svc.catalogue().set_library(["nga:1"], "in")
+    # The Adoration carries "christmas" but isn't in the Library.
+    tags = {s["tag"] for s in c.get("/library/tags.json?typed=christ").json()}
+    assert "subject:christmas" not in tags and "ai-variant:christmas" in tags
+    tags = {s["tag"] for s in c.get("/library/tags.json?scope=all&typed=christ").json()}
+    assert "subject:christmas" in tags
