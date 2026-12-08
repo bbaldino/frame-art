@@ -247,3 +247,14 @@ def test_crawl_tags_and_nude_titles_are_subjects():
     w = dataclasses.replace(monet(), title="Venus and Adonis", tags=[])
     assert "subject:nude" in work_tags(w)
     assert "subject:nude" not in work_tags(monet())
+
+
+def test_hidden_tags_keep_works_and_their_versions_off_the_tv(setup):
+    cat, ph, st, photo, _ = setup
+    cat.set_library(["nga:1", "photo:" + photo.id], "in")
+    its = items(cat, ph, st)
+    keys = {i.key for i in eligible(cat, its, hidden=["kind:painting"])}
+    assert keys == {"photo:" + photo.id}  # the work and both its versions
+    keys = {i.key for i in eligible(cat, its, hidden=["kind:scene", "artist:nobody"])}
+    assert "photo:" + photo.id not in keys and "nga:1" in keys
+    assert cat.library()["nga:1"][0] == "in"  # hiding leaves the Library alone

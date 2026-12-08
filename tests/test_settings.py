@@ -108,3 +108,13 @@ def test_save_and_load_round_trip(tmp_path):
     p = tmp_path / "out.json"
     s.save(p)
     assert Settings.load(p).schedules == s.schedules
+
+
+def test_hidden_tags_are_cleaned_and_kept(tmp_path):
+    path = tmp_path / "settings.json"
+    Settings(hidden_tags=["kind:photograph"]).save(path)
+    assert Settings.load(path).hidden_tags == ["kind:photograph"]
+    assert Settings().hidden_tags == []
+    assert Settings(hidden_tags=["photograph"]).validate() == [
+        'tags to keep off the TV look like "kind:photograph"'
+    ]

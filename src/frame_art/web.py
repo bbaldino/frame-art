@@ -705,7 +705,8 @@ def create_app(svc: Service, http: Http | None = None) -> Starlette:
 
     def eligible_live(cat, items) -> set[str]:
         """Live keys the TV may keep showing."""
-        ok = {it.key for it in library.eligible(cat, items)}
+        hidden = svc.settings().hidden_tags
+        ok = {it.key for it in library.eligible(cat, items, hidden)}
         return {x.key for x in library.live(cat, items)} & ok
 
     def sync_if_dropped(cat, before: set[str], items=None) -> None:
@@ -856,14 +857,20 @@ def create_app(svc: Service, http: Http | None = None) -> Starlette:
                 new.recrawl_days = float(form.get("recrawl_days", s.recrawl_days))
                 new.crawl_limit = int(form.get("crawl_limit", s.crawl_limit))
                 new.slideshow = form.get("slideshow", s.slideshow)
+                if "hidden_tags" in form:
+                    tags = (t.strip().lower() for t in form["hidden_tags"].split(","))
+                    new.hidden_tags = list(dict.fromkeys(t for t in tags if t))
             except ValueError as ex:
                 errors.append(f"not a number: {ex}")
             if new.pad_style not in UI_PAD_STYLES:
                 errors.append("choose a background style")
             errors += new.validate()
             if not errors:
+                cat = svc.catalogue()
+                before = eligible_live(cat, all_items())
                 svc.save_settings(new)
                 s, saved = new, True
+                sync_if_dropped(cat, before)  # newly hidden works leave the TV now
             else:
                 s = new
         return render(
@@ -917,7 +924,7 @@ def create_app(svc: Service, http: Http | None = None) -> Starlette:
     def schedule_view(request: Request, errors=(), notice="", status=200, draft=None):
         cat, s, today = svc.catalogue(), svc.settings(), svc.today()
         items = all_items()
-        elig = library.eligible(cat, items)
+        elig = library.eligible(cat, items, s.hidden_tags)
         pool = min(s.pool, len({it.root for it in elig}))
         sch = s.schedules
         names = {t.slug: t.name for t in cat.variant_types()}

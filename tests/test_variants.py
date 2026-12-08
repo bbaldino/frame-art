@@ -328,3 +328,13 @@ def test_seed_types(tmp_path):
     assert [t.slug for t in cat.variant_types()] == ["halloween"]
     variants.seed_types(cat)
     assert len(cat.variant_types()) == 1
+
+
+def test_needed_skips_hidden_works(lib):
+    cat = lib[0]
+    s = [everyday([Slice([HW], 100)])]
+    hidden = ["artist:artist 4", "artist:artist 3"]
+    assert keys_of(needed(cat, all_items(lib), s, 4, [TODAY], hidden=hidden)) == [
+        "s:2",
+        "s:1",
+    ]

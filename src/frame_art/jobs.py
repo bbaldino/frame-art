@@ -94,6 +94,7 @@ def publisher(
         PhotoStore(db, data / "photos"),
         StudioStore(db, data / "studio"),
         data,
+        s.hidden_tags,
     )
 
 

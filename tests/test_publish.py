@@ -513,3 +513,16 @@ def test_content_index_knows_recorded_and_sidecar_ids(tmp_path):
     }
     assert publish.find_content(cat, dest, "MY_F0002").filename == "b.jpg"
     assert publish.find_content(cat, dest, "MY_F0003") is None
+
+
+def test_hidden_tags_retire_and_skip_works(setup):
+    env = setup
+    env.add("s0:0", "s1:1")
+    env.run(pool=50)
+    hide = publish.Publisher(
+        env.cat, None, env.dest, "blur", "strict", env.photos, env.studio,
+        env.data, hidden=["source:s0"],
+    )  # fmt: skip
+    assert hide.sync() == [f"full/{pipeline.filename(env.works[0])}"]
+    res = hide.run([], 50, 7, 1)
+    assert res.added == [] and env.live() == {"s1:1"}

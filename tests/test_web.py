@@ -1450,3 +1450,22 @@ def test_runs_links_new_works(client):
         f'added_since={today}">2 new</a>'
     ) in page
     assert c.get("/").status_code == 200  # the overview shows the same table
+
+
+def test_settings_hidden_tags_saved_and_sync_submitted(client):
+    c, svc = client
+    cat = svc.catalogue()
+    cat.set_library(["nga:1"], "in")
+    cat.record_publish("haystacks.jpg", "full", "nga:1", 0)
+    form = {"crop": "strict", "pad_style": "blur", "kinds": "painting",
+            "sources": "nga", "count": "5", "pool": "100", "run_at": "02:00",
+            "recrawl_days": "7", "crawl_limit": "300",
+            "hidden_tags": " Kind:Photograph,, kind:photograph"}  # fmt: skip
+    page = c.post("/settings", data=form).text
+    assert "Saved" in page and 'value="kind:photograph"' in page
+    assert svc.settings().hidden_tags == ["kind:photograph"]
+    assert not svc.queued()  # nothing on the TV is a photograph
+    c.post("/settings", data={**form, "hidden_tags": "kind:photograph, artist:monet"})
+    assert svc.settings().hidden_tags == ["kind:photograph", "artist:monet"]
+    assert [j.kind for j in svc.queued()] == ["sync"]  # the Monet leaves now
+    assert "Not saved" in c.post("/settings", data={**form, "hidden_tags": "x"}).text

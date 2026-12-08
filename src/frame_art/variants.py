@@ -8,6 +8,7 @@ photos, portraits); the publisher puts them on the TV only through their slice.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -121,6 +122,7 @@ def needed(
     pool: int,
     days: list[date],
     type: str | None = None,
+    hidden: Iterable[str] = (),
 ) -> list[tuple[str, str]]:
     """The (original key, type) pairs to make, narrowest schedule first.
 
@@ -129,7 +131,7 @@ def needed(
     it; candidates are eligible works without a version of the type, live ones
     first, then the newest Library additions.
     """
-    elig = library.eligible(cat, all_items)
+    elig = library.eligible(cat, all_items, hidden)
     roots = {it.root for it in elig}
     p = min(pool, len(roots))
     originals = [it for it in elig if it.kind != "version"]
@@ -198,7 +200,10 @@ def nightly(
     the nightly limit.
     """
     days = [today + timedelta(days=i) for i in range(8)]
-    todo = needed(cat, all_items, settings.schedules, settings.pool, days)
+    todo = needed(
+        cat, all_items, settings.schedules, settings.pool, days,
+        hidden=settings.hidden_tags,
+    )  # fmt: skip
     todo = todo[: settings.variant_limit]
     generated: list[str] = []
     gen_failed: list[str] = []
@@ -239,6 +244,14 @@ def make_now_count(
         layers = schedules.layers(settings.schedules, day)
         if any(tag in sl.tags for sl in schedules.flatten(layers)):
             return len(
-                needed(cat, all_items, settings.schedules, settings.pool, [day], type)
+                needed(
+                    cat,
+                    all_items,
+                    settings.schedules,
+                    settings.pool,
+                    [day],
+                    type,
+                    settings.hidden_tags,
+                )  # fmt: skip
             )
     return 0

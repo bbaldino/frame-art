@@ -57,6 +57,8 @@
     <label>On the TV, change the picture every
       <select name="slideshow">{% for k, label in slideshow.items() %}<option value="{{ k }}" {% if s.slideshow == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
     </label>
+    <label>Keep off the TV: works tagged <input type="text" name="hidden_tags" value="{{ s.hidden_tags | join(', ') }}" placeholder="kind:photograph"></label>
+    <p class="muted small">Tags as the <a href="/library">Library</a> shows them, separated by commas. Matching works and their versions stay in the Library but leave the TV straight away; clear a tag and its works come back from the next nightly run.</p>
     <p class="muted small">Each night retires the works on the TV longest and adds new ones from the Library, as the <a href="/schedule">Schedule</a> mixes them. The picture interval takes effect the next time you press "Show frame-art's works" or "Back to Samsung art" on the overview.</p>
   </fieldset>
 

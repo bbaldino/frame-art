@@ -40,6 +40,8 @@ class Settings:
     count: int = 7  # new works per nightly run
     pool: int = 150  # works kept live
     slideshow: str = "1h"  # set on the TV by the "Show" buttons
+    # Library works carrying any of these tags stay off the TV.
+    hidden_tags: list[str] = field(default_factory=list)
     # Schedule.
     run_at: str = "02:00"  # local time, HH:MM
     paused: bool = False
@@ -81,6 +83,11 @@ class Settings:
             errors.append("pool size must be 1-1000")
         if self.slideshow not in SLIDESHOW:
             errors.append(f"slideshow interval must be one of {list(SLIDESHOW)}")
+        if not isinstance(self.hidden_tags, list) or not all(
+            isinstance(t, str) and re.fullmatch(r"[^:\s][^:]*:\S.*", t)
+            for t in self.hidden_tags
+        ):
+            errors.append('tags to keep off the TV look like "kind:photograph"')
         if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", self.run_at):
             errors.append("run time must be HH:MM (24-hour)")
         if not 1 <= self.recrawl_days <= 365:

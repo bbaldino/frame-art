@@ -397,7 +397,9 @@ class Service:
         today = self.today()
         n = variants.make_now_count(cat, all_items, s, type, today)
         days = [today + datetime.timedelta(days=i) for i in range(367)]
-        todo = variants.needed(cat, all_items, s.schedules, s.pool, days, type)[:n]
+        todo = variants.needed(
+            cat, all_items, s.schedules, s.pool, days, type, s.hidden_tags
+        )[:n]
         return self._make(cat, http, provider, s, all_items, todo)
 
     def _regenerate(self, cat: Catalogue, s: Settings, variant: int) -> dict:

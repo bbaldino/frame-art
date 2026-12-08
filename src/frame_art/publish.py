@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -116,6 +117,7 @@ class Publisher:
         photos: PhotoStore,
         studio: StudioStore,
         data: Path,
+        hidden: Iterable[str] = (),
     ):
         if pad_style not in imaging.PAD_STYLES:
             raise ValueError(f"pad style must be one of {imaging.PAD_STYLES}")
@@ -127,6 +129,7 @@ class Publisher:
         self.photos = photos
         self.studio = studio
         self.data = data
+        self.hidden = tuple(hidden)  # tags kept off the TV
         # What's in the Library is Brian's choice, so nothing is left out for
         # its shape: only the crop level applies.
         self.prefs = pipeline.Prefs(imaging.CROP_LEVELS[crop], full_screen_only=False)
@@ -146,7 +149,7 @@ class Publisher:
         """
         now = time.time() if now is None else now
         all_items = library.items(self.cat, self.photos, self.studio)
-        ok = library.eligible(self.cat, all_items)
+        ok = library.eligible(self.cat, all_items, self.hidden)
         live = library.live(self.cat, all_items)
         pinned = self._pins(live)
         favorites = set(self.cat.collection())
@@ -254,7 +257,7 @@ class Publisher:
     def sync(self) -> list[str]:
         """Retire live files that are no longer eligible, now; adds nothing."""
         all_items = library.items(self.cat, self.photos, self.studio)
-        ok = {it.key for it in library.eligible(self.cat, all_items)}
+        ok = {it.key for it in library.eligible(self.cat, all_items, self.hidden)}
         doomed = {
             f.filename for f in library.live(self.cat, all_items) if f.key not in ok
         }

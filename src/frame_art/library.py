@@ -120,13 +120,20 @@ def state(lib: dict[str, tuple[str, float]], key: str) -> str:
     return lib[key][0] if key in lib else "out"
 
 
-def eligible(cat: Catalogue, all_items: dict[str, Item]) -> list[Item]:
-    """What the TV may show: in the Library, not rejected, not a removed version."""
+def eligible(
+    cat: Catalogue, all_items: dict[str, Item], hidden: Iterable[str] = ()
+) -> list[Item]:
+    """What the TV may show: in the Library, not rejected, not a removed version.
+
+    Works carrying any ``hidden`` tag stay in the Library but off the TV; a
+    version carries its original's tags, so it goes with it.
+    """
     lib = cat.library()
     rejected = cat.rejected_keys()
+    hide = set(hidden)
     out = []
     for it in all_items.values():
-        if it.key in rejected:
+        if it.key in rejected or it.tags & hide:
             continue
         if it.kind == "version":
             ok = state(lib, it.key) != "removed" and state(lib, it.root) == "in"
